@@ -1,5 +1,4 @@
-using System.IO.Compression;
-using UnityEditor;
+using UnityEditor.AdaptivePerformance.Editor;
 using UnityEngine;
 
 public class ToolsMgr : MonoBehaviour
@@ -11,90 +10,127 @@ public class ToolsMgr : MonoBehaviour
         for(int n = 0; n < g.objects.Count; n++)
         {
             ObjectMgr objA = g.objects[n];
-            for(int nn = n + 1; nn < g.objects.Count; nn++)
+            if (objA.IsDot())
+            {                
+                CollisionObjAObjects(n);
+            }
+            MoveObj(n);
+        }
+    }
+
+    void CollisionObjAObjects(int n)
+    {
+        ObjectMgr objA = g.objects[n];
+        for(int nn = n + 1; nn < g.objects.Count; nn++)
+        {
+            ObjectMgr objB = g.objects[nn];
+            if (objB.IsDot() || objB.IsLine())
             {
-                ObjectMgr objB = g.objects[nn];
                 CollisionObjAObjB(objA, objB);
                 if (g.ynPause) return;
             }
-            MoveObj(objA);
         }
     }
 
     void CollisionObjAObjB(ObjectMgr objA, ObjectMgr objB)
     {
+        // Debug.Log(objA.name + " <-> " + objB.name + "\n");
         float limit = objA.GetDist() + objB.GetDist();
-        float dist = GetDistObjects(objA, objB);        
+        (float dist, Vector2 posInt) = GetDistObjects(objA, objB);        
         float diff = dist - limit;
         float distMoved = g.speedDots * Time.deltaTime;
         if (diff < distMoved)
         {
             Vector3 adj = (objB.transform.position - objA.transform.position).normalized * diff;
             objA.transform.position += adj;
-            if (AreObjectsSame(objA, objB))
+            if (objA.IsDot() && objB.IsDot())
             {
                 // dot dot
                 SwapYaw(objA, objB);
             } else
             {
-                // dot line
-                g.ynPause = true;  
+                if (objA.IsDot() && objB.IsLine())
+                {
+                    // dot line
+                    BounceDotLine(objA, objB, posInt);
+                }
             }
-            // g.ynPause = true;
         }
     }
 
-    bool AreObjectsSame(ObjectMgr objA, ObjectMgr objB)
+    void BounceDotLine(ObjectMgr dot, ObjectMgr line, Vector3 posInt)
     {
-        if (objA.GetObjectType() == objB.GetObjectType())
-        {
-            return true;
-        } else
-        {
-            return false;
-        }
+        Vector3 pos = dot.transform.position;
+        float angInt = GetAng(posInt, pos);
+        float angPos = NormalizeAng(dot.GetYaw());
+        float angDiff = GetAngDiff(angInt, angPos);
+        angPos = angPos + angDiff;
+        dot.SetYaw(angPos);
+        // g.ynPause = true;         
     }
 
-    ObjectMgr SelectLine(ObjectMgr objA, ObjectMgr objB)
+    float GetAng(Vector3 posA, Vector3 posB)
     {
-        if (objA.IsLine())
-        {
-            return objA;
-        } else
-        {
-            return objB;
-        }
+        float dx = posB.x - posA.x;
+        float dz = posB.z - posA.z;
+        float ang = Mathf.Atan2(dz, dx) * Mathf.Rad2Deg;
+        return NormalizeAng(ang + 90);
     }
 
-    ObjectMgr SelectDot(ObjectMgr objA, ObjectMgr objB)
+    float GetAngDiff(float angA, float angB)
+    {        
+        float angDiff = angB - angA;
+        return NormalizeAng(angDiff);
+    }
+
+    float NormalizeAng(float ang)
     {
-        if (objA.IsLine())
-        {
-            return objB;
-        } else
-        {
-            return objA;
-        }
+        if (ang < -180) ang += 360;
+        if (ang > 180) ang -= 360;
+        return ang;
     }
 
-    float GetDistObjects(ObjectMgr objA, ObjectMgr objB)
+    (float, Vector3) GetDistObjects(ObjectMgr objA, ObjectMgr objB)
     {
         float dist = -1;
-        if (AreObjectsSame(objA, objB))
+        Vector3 posInt = Vector3.negativeInfinity;
+        if (objA.IsDot() && objB.IsDot())
         {
             // dot dot
             dist = Vector3.Distance(objA.transform.position, objB.transform.position);        
         } else
         {
+            ObjectMgr objLine = null;
+            ObjectMgr objDot = null;
+            if (objA.IsDot() && objB.IsLine())
+            {
+                objLine = objB;
+                objDot = objA;
+                // Debug.Log("dot line\n");
+            }
+            if (objA.IsLine() && objB.IsDot())
+            {
+                objLine = objA;
+                objDot = objB;
+                Debug.Log("line dot\n");
+            }
             // dot line
-            ObjectMgr objLine = SelectLine(objA, objB);
-            ObjectMgr objDot = SelectDot(objA, objB);
             (Vector3 posA, Vector3 posB) = objLine.GetPosAPosB();
             Vector3 pos = objDot.transform.position;
-            Vector3 posInt = CalcIntLineDot(posA, posB, pos);
+            posInt = CalcIntLineDot(posA, posB, pos);
             dist = Vector3.Distance(posInt, pos);
+            // if (objLine.name == "line_9" && objDot.name == "dot_0")
+            // {
+            //     Vector3 posRad = pos + (posInt - pos).normalized * g.diameterDots / 2;
+            //     // g.toolsMgr.AddMarker(pos, "pos");
+            //     // g.toolsMgr.AddMarker(posA, "posA");
+            //     // g.toolsMgr.AddMarker(posB, "posB");
+            //     // g.toolsMgr.AddMarker(posInt, "int");
+            //     // g.toolsMgr.AddMarkerLine(posInt, posRad);
+            //     // g.ynPause = true;
+            // }
         }
-        return dist;
+        return (dist, posInt);
     }
 
     public Vector3 CalcIntLineDot(Vector3 posA, Vector3 posB, Vector3 pos)
@@ -108,8 +144,8 @@ public class ToolsMgr : MonoBehaviour
         float x = posA.x + mx * a / dab;
         float z = posA.z + mz * a / dab;
         Vector3 posInt = new(x, 0, z);
-        g.toolsMgr.AddMarker(posInt, "int");
-        g.ynPause = true;
+        // g.toolsMgr.AddMarker(posInt, "int");
+        // g.ynPause = true;
         return posInt;
     }
 
@@ -120,8 +156,9 @@ public class ToolsMgr : MonoBehaviour
         objB.SetYaw(yawA);
     }
 
-    void MoveObj(ObjectMgr obj)
+    void MoveObj(int n)
     {
+        ObjectMgr obj = g.objects[n];
         obj.Move();
     }
 
@@ -132,10 +169,10 @@ public class ToolsMgr : MonoBehaviour
         ObjectMgr dot0 = g.objects[0];
         ObjectMgr dot1 = g.objects[1];
 
-        dot0.transform.position = new(-20, 0, 0);
-        g.toolsMgr.SetYaw(dot0.gameObject, 90);
+        dot0.transform.position = new(-15, 0, 0);
+        g.toolsMgr.SetYaw(dot0.gameObject, 95);
 
-        dot1.transform.position = new(20, 0, 0);
+        dot1.transform.position = new(15, 0, 0);
         g.toolsMgr.SetYaw(dot1.gameObject, -90);
     }
 
@@ -187,6 +224,22 @@ public class ToolsMgr : MonoBehaviour
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         go.name = "marker_" + nam;
         go.transform.position = pos;
-        go.transform.localScale = Vector3.one * .25f;
+        go.transform.localScale = Vector3.one * 1f;
+    }
+
+    public void AddMarkerLine(Vector3 posA, Vector3 posB)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = "marker_line";
+        Vector3 mid = (posA + posB) / 2;
+        go.transform.position = mid;
+        float dist = Vector3.Distance(posA, posB);
+        float w = dist / 10;
+        Vector3 sca = new(w, w, dist);
+        transform.position = mid;
+        go.transform.position = mid;
+        go.transform.LookAt(posB);
+        go.transform.localScale = sca;
+
     }
 }

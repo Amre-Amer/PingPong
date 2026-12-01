@@ -40,6 +40,17 @@ public class ObjectMgr : MonoBehaviour
         }
     }
 
+    public bool IsDot()
+    {
+        if (objectType == ObjectType.dot)
+        {
+            return true;
+        } else
+        {
+            return false;
+        }
+    }
+
     public virtual float GetWidth()
     {
         return -1;

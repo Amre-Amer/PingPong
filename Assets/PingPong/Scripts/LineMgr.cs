@@ -40,7 +40,7 @@ public class LineMgr : ObjectMgr
 
     public override float GetDist()
     {
-        return g.widthLines / 2;    
+        return 0; //g.widthLines / 2;    
     }
 
     public override void Move()
